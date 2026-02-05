@@ -1,0 +1,7 @@
+streamlit
+opencv-python
+mediapipe
+google-generativeai
+gTTS
+numpy
+python-dotenv
