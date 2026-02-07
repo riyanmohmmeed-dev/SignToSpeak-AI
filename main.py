@@ -8,6 +8,8 @@ from modules.utils import load_model
 from modules.camera import CameraService
 from modules.chat import ChatService
 from modules.quiz import QuizService
+from modules.voice import VoiceService
+from streamlit_mic_recorder import mic_recorder
 
 # --- Page Config ---
 st.set_page_config(
@@ -71,6 +73,7 @@ model = load_model()
 camera_service = CameraService(model)
 chat_service = ChatService()
 quiz_service = QuizService()
+voice_service = VoiceService()
 
 # --- Sidebar ---
 with st.sidebar:
@@ -84,7 +87,13 @@ with st.sidebar:
     
     if st.button("Clear Chat"):
         st.session_state.chat_history = []
-        st.experimental_rerun()
+        st.rerun()
+    
+    if st.button("Clear Input (Words)", type="secondary"):
+        st.session_state.current_word = ""
+        st.session_state.current_sentence = ""
+        st.toast("Input Cleared!")
+        st.rerun()
 
 # --- Main Functions ---
 def run_camera_loop():
@@ -114,7 +123,7 @@ def run_camera_loop():
         )
         
         # Display in Streamlit
-        frame_placeholder.image(frame, channels="BGR", use_column_width=True)
+        frame_placeholder.image(frame, channels="BGR", use_container_width=True)
         
         # Word Logic (Simplified)
         if detected_char and detected_char != '?':
@@ -140,14 +149,25 @@ if mode == "💬 Chat Assistant":
         st.header("Live Vision")
         run_camera_loop()
         
+        # Manual Input
+        st.session_state.current_sentence = st.text_input(
+            "⌨️ Manual Input / Edit Sentence", 
+            value=st.session_state.current_sentence,
+            placeholder="Type here or use signs..."
+        )
+        
         # Correction Controls
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         if c1.button("BACKSPACE"):
             st.session_state.current_word = st.session_state.current_word[:-1]
         if c2.button("ADD WORD"):
             st.session_state.current_sentence += " " + st.session_state.current_word
             st.session_state.current_word = ""
-        if c3.button("SEND MESSAGE", type="primary"):
+        if c3.button("CLEAR ALL"):
+            st.session_state.current_word = ""
+            st.session_state.current_sentence = ""
+            st.rerun()
+        if c4.button("SEND MESSAGE", type="primary"):
             msg = st.session_state.current_sentence.strip()
             if msg:
                 st.session_state.chat_history.append({"role": "user", "content": msg})
@@ -164,7 +184,34 @@ if mode == "💬 Chat Assistant":
                 })
                 
                 st.session_state.current_sentence = "" # Reset
-                st.experimental_rerun()
+                st.rerun()
+        
+        # --- Voice Controls ---
+        st.write("🎤 **Voice Command / Note**")
+        audio = mic_recorder(
+            start_prompt="Start Recording",
+            stop_prompt="Stop Recording",
+            key='recorder'
+        )
+        
+        if audio:
+            audio_bytes = audio['bytes']
+            with st.spinner("Processing Voice..."):
+                transcription = voice_service.transcribe_audio(audio_bytes)
+                if transcription and not transcription.startswith("Error"):
+                    st.session_state.current_sentence += " " + transcription
+                    st.toast(f"Transcribed: {transcription}")
+                
+                # Optional: Add as Voice Note to Chat
+                if st.button("Send as Voice Note"):
+                    filename = f"voice_{int(time.time())}.wav"
+                    path = voice_service.save_voice_note(audio_bytes, filename)
+                    st.session_state.chat_history.append({
+                        "role": "user", 
+                        "content": "🎤 *Voice Note*", 
+                        "audio": path
+                    })
+                    st.rerun()
 
     with col2:
         st.header("Conversation")

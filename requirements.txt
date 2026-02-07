@@ -5,3 +5,8 @@ google-generativeai
 gTTS
 numpy
 python-dotenv
+scikit-learn
+streamlit-mic-recorder
+SpeechRecognition
+pydub
+
